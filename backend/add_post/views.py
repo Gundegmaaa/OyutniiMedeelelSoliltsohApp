@@ -133,6 +133,7 @@ def calendar_event_detail(request, event_id):
 def _lesson_payload(lesson):
     return {
         'id': lesson.pk,
+        'course': lesson.course,
         'weekday': lesson.weekday,
         'time': lesson.start_time.strftime('%H:%M'),
         'subject': lesson.subject,
@@ -142,6 +143,11 @@ def _lesson_payload(lesson):
 
 def _lesson_values(data, partial=False):
     values = {}
+    if not partial or 'course' in data:
+        course = data.get('course', 1)
+        if not isinstance(course, int) or not 1 <= course <= 4:
+            return None, 'Курс 1–4-ийн хооронд байна.'
+        values['course'] = course
     if not partial or 'weekday' in data:
         weekday = data.get('weekday')
         if not isinstance(weekday, int) or weekday < 0 or weekday > 6:
@@ -171,7 +177,11 @@ def _lesson_values(data, partial=False):
 @parser_classes([JSONParser])
 def lesson_schedules(request):
     if request.method == 'GET':
-        return Response([_lesson_payload(lesson) for lesson in LessonSchedule.objects.all()])
+        viewer = _session_user(request)
+        lessons = LessonSchedule.objects.all()
+        if viewer is not None:
+            lessons = lessons.filter(course=viewer.course_id)
+        return Response([_lesson_payload(lesson) for lesson in lessons])
     csrf_error = csrf_rejection(request)
     if csrf_error:
         return csrf_error

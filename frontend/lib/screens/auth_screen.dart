@@ -632,7 +632,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                   hint: const Text('Курсээ сонгоно уу'),
                   items: [
-                    for (var course = 1; course <= 6; course++)
+                    for (var course = 1; course <= 4; course++)
                       DropdownMenuItem(
                         value: course,
                         child: Text('$course-р курс'),

@@ -95,6 +95,12 @@ def register_service(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    if course_id is None or not 1 <= course_id <= 4:
+        return Response(
+            {"success": False, "message": "Курс 1–4-ийн хооронд байна."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     brevo_configured = settings.BREVO_API_KEY and settings.BREVO_SENDER_EMAIL
     gmail_email_configured = all(
         (

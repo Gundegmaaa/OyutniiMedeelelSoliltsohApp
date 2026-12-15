@@ -2,7 +2,7 @@ from rest_framework import serializers
 from .models import Post
 
 MIN_COURSE = 1
-MAX_COURSE = 6
+MAX_COURSE = 4
 
 
 class PostSerializer(serializers.ModelSerializer):

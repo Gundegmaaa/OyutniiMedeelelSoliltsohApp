@@ -102,6 +102,7 @@ class CalendarEvent(models.Model):
 
 
 class LessonSchedule(models.Model):
+    course = models.PositiveSmallIntegerField(default=1, db_index=True)
     weekday = models.PositiveSmallIntegerField(db_index=True)
     start_time = models.TimeField()
     subject = models.CharField(max_length=255)

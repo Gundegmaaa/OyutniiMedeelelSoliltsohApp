@@ -28,7 +28,7 @@ enum PostAvatar {
 }
 
 /// Courses a post can be limited to.
-const postAudienceCourses = [1, 2, 3, 4, 5, 6];
+const postAudienceCourses = [1, 2, 3, 4];
 
 /// 86000 → "86,000₮".
 String formatMoney(num amount) => '${groupThousands('${amount.round()}')}₮';
@@ -117,6 +117,9 @@ class Post {
       isMine ||
       audienceCourses.isEmpty ||
       (course != null && audienceCourses.contains(course));
+
+  bool highlightedFor(int? course) =>
+      audienceCourses.isNotEmpty && course != null && audienceCourses.contains(course);
 }
 
 const _demoLikers = [

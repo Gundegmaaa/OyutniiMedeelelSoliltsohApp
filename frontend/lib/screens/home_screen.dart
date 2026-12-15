@@ -255,6 +255,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final subject = TextEditingController(text: lesson?.subject ?? '');
     final time = TextEditingController(text: lesson?.time ?? '09:00');
     final room = TextEditingController(text: lesson?.room ?? '');
+    var course = lesson?.course ?? 1;
     final formKey = GlobalKey<FormState>();
     final save = await showDialog<bool>(
       context: context,
@@ -279,6 +280,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 controller: room,
                 decoration: const InputDecoration(labelText: 'Өрөө'),
               ),
+              DropdownButtonFormField<int>(
+                initialValue: course,
+                decoration: const InputDecoration(labelText: 'Курс'),
+                items: [for (var value = 1; value <= 4; value++) DropdownMenuItem(value: value, child: Text('$value-р курс'))],
+                onChanged: (value) { if (value != null) course = value; },
+              ),
             ],
           ),
         ),
@@ -301,6 +308,7 @@ class _HomeScreenState extends State<HomeScreen> {
           time: time.text.trim(),
           subject: subject.text.trim(),
           room: room.text.trim(),
+          course: course,
         );
         final saved = lesson == null ? await api.create(draft) : await api.update(draft);
         if (!mounted) return;

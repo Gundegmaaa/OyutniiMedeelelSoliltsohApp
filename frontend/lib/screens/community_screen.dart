@@ -295,6 +295,7 @@ class CommunityScreenState extends State<CommunityScreen> {
                               child: i < visible.length
                                   ? _PostCard(
                                       post: visible[i],
+                                      highlighted: visible[i].highlightedFor(widget.userCourse),
                                       onLike: () => toggleLike(visible[i]),
                                       onLikers: () => showLikers(visible[i]),
                                       onComments: () =>
@@ -682,6 +683,7 @@ class _PostVisual extends StatelessWidget {
 class _PostCard extends StatelessWidget {
   const _PostCard({
     required this.post,
+    required this.highlighted,
     required this.onLike,
     required this.onLikers,
     required this.onComments,
@@ -691,6 +693,7 @@ class _PostCard extends StatelessWidget {
     required this.onDelete,
   });
   final Post post;
+  final bool highlighted;
   final VoidCallback onLike;
   final VoidCallback onLikers;
   final VoidCallback onComments;
@@ -704,7 +707,13 @@ class _PostCard extends StatelessWidget {
     final accent = _categoryAccent(context, post.category);
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final scale = MediaQuery.textScalerOf(context).scale;
-    return SurfaceCard(
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        border: highlighted ? Border.all(color: Theme.of(context).colorScheme.primary, width: 2) : null,
+        color: highlighted ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: .24) : null,
+      ),
+      child: SurfaceCard(
       padding: 12,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -830,6 +839,7 @@ class _PostCard extends StatelessWidget {
             onComments: onComments,
           ),
         ],
+      ),
       ),
     );
   }
