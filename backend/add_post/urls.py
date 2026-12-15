@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path('messages/<str:recipient_code>/', views.private_messages, name='private_messages'),
     path('calendar/', views.calendar_events, name='calendar_events'),
     path('calendar/<int:event_id>/', views.calendar_event_detail, name='calendar_event_detail'),
     path('lessons/', views.lesson_schedules, name='lesson_schedules'),

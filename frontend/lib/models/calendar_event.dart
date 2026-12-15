@@ -2,7 +2,9 @@ enum CalendarEventType {
   exam('Шалгалт'),
   assignment('Бие даалт'),
   seminar('Семинар'),
-  other('Бусад');
+  other('Бусад'),
+  task('Миний хийх зүйл');
+
 
   const CalendarEventType(this.label);
 
@@ -18,6 +20,7 @@ class CalendarEvent {
     required this.type,
     this.notes = '',
     this.minutes,
+    this.canManage = false,
   }) : date = DateTime(date.year, date.month, date.day) {
     if (id.trim().isEmpty) {
       throw ArgumentError.value(id, 'id', 'Must not be empty');
@@ -49,6 +52,7 @@ class CalendarEvent {
 
   /// Minutes after midnight; null means an all-day event.
   final int? minutes;
+  bool canManage;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -116,6 +120,7 @@ class CalendarEvent {
       type: matchingTypes.single,
       notes: notes,
       minutes: minutes as int?,
+      canManage: json['can_manage'] as bool? ?? false,
     );
   }
 }

@@ -44,6 +44,7 @@ class Post(models.Model):
         db_default='',
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return self.title
@@ -84,6 +85,7 @@ class CalendarEvent(models.Model):
         ('assignment', 'Бие даалт'),
         ('seminar', 'Семинар'),
         ('other', 'Бусад'),
+        ('task', 'Миний хийх зүйл'),
     ]
 
     title = models.CharField(max_length=255)
@@ -113,3 +115,13 @@ class LessonSchedule(models.Model):
 
     def __str__(self):
         return f'{self.weekday} {self.start_time}: {self.subject}'
+
+
+class PrivateMessage(models.Model):
+    sender_code = models.CharField(max_length=50, db_index=True)
+    recipient_code = models.CharField(max_length=50, db_index=True)
+    body = models.TextField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ('created_at',)

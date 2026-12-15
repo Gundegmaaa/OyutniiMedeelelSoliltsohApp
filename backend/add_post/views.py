@@ -1,5 +1,5 @@
 from django.db import IntegrityError
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.contrib.auth import get_user_model
 from datetime import date, time
 from rest_framework.decorators import (
@@ -15,7 +15,7 @@ from rest_framework import status
 
 from login.models import TblUser
 
-from .models import CalendarEvent, LessonSchedule, Post, PostReaction
+from .models import CalendarEvent, LessonSchedule, Post, PostReaction, PrivateMessage
 from .serializers import PostSerializer
 from login.models import role_for_student
 from login.security import csrf_rejection
@@ -91,18 +91,36 @@ def _calendar_values(data, partial=False):
 @parser_classes([JSONParser])
 def calendar_events(request):
     if request.method == 'GET':
-        return Response([_calendar_payload(event) for event in CalendarEvent.objects.all()])
+        viewer = _session_user(request)
+        role = _session_role(request)
+        events = CalendarEvent.objects.all()
+        if role not in {'teacher', 'admin'}:
+            if viewer is None:
+                return Response({'message': 'Нэвтрэх шаардлагатай.'}, status=401)
+            events = events.filter(~Q(event_type='task') | Q(created_by=viewer.st_code))
+        result = []
+        for event in events:
+            payload = _calendar_payload(event)
+            payload['can_manage'] = role in {'teacher', 'admin'} or bool(viewer and event.created_by == viewer.st_code)
+            result.append(payload)
+        return Response(result)
     csrf_error = csrf_rejection(request)
     if csrf_error:
         return csrf_error
-    if _session_role(request) not in {'teacher', 'admin'}:
+    role = _session_role(request)
+    viewer = _session_user(request)
+    if role not in {'teacher', 'admin'} and viewer is None:
         return Response({'message': 'Хуваарь засах эрх шаардлагатай.'}, status=403)
     values, error = _calendar_values(request.data)
     if error:
         return Response({'message': error}, status=400)
-    values['created_by'] = request.session.get('st_code', 'admin')
+    if role not in {'teacher', 'admin'} and values['event_type'] != 'task':
+        return Response({'message': 'Зөвхөн өөрийн хийх зүйл нэмнэ.'}, status=403)
+    values['created_by'] = viewer.st_code if viewer else request.session.get('st_code', 'admin')
     event = CalendarEvent.objects.create(**values)
-    return Response(_calendar_payload(event), status=201)
+    payload = _calendar_payload(event)
+    payload['can_manage'] = True
+    return Response(payload, status=201)
 
 
 @api_view(['PATCH', 'PUT', 'DELETE'])
@@ -113,21 +131,27 @@ def calendar_event_detail(request, event_id):
     csrf_error = csrf_rejection(request)
     if csrf_error:
         return csrf_error
-    if _session_role(request) not in {'teacher', 'admin'}:
-        return Response({'message': 'Хуваарь засах эрх шаардлагатай.'}, status=403)
+    role = _session_role(request)
+    viewer = _session_user(request)
     event = CalendarEvent.objects.filter(pk=event_id).first()
     if event is None:
         return Response({'message': 'Хуваарь олдсонгүй.'}, status=404)
+    if role not in {'teacher', 'admin'} and (viewer is None or event.created_by != viewer.st_code or event.event_type != 'task'):
+        return Response({'message': 'Энэ тэмдэглэлийг засах эрхгүй.'}, status=403)
     if request.method == 'DELETE':
         event.delete()
         return Response(status=204)
     values, error = _calendar_values(request.data, partial=request.method == 'PATCH')
     if error:
         return Response({'message': error}, status=400)
+    if role not in {'teacher', 'admin'} and values.get('event_type', event.event_type) != 'task':
+        return Response({'message': 'Өөрийн хийх зүйлийн төрлийг өөрчилж болно.'}, status=403)
     for key, value in values.items():
         setattr(event, key, value)
     event.save()
-    return Response(_calendar_payload(event))
+    payload = _calendar_payload(event)
+    payload['can_manage'] = True
+    return Response(payload)
 
 
 def _lesson_payload(lesson):
@@ -237,10 +261,50 @@ def _post_payload(post, request, viewer, authors, liked_ids, like_count):
     if author is None and post.author_code.startswith('admin:'):
         author = {'name': 'Сургалтын алба', 'first_name': 'Сургалтын алба', 'course': None}
     data['author'] = author
+    data['author_code'] = post.author_code
     data['is_mine'] = bool(viewer and post.author_code == viewer.st_code)
     data['like_count'] = like_count
     data['liked'] = post.id in liked_ids
     return data
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@parser_classes([JSONParser])
+def private_messages(request, recipient_code):
+    sender = _session_user(request)
+    if sender is None:
+        return Response({'message': 'Нэвтрэх шаардлагатай.'}, status=401)
+    recipient = TblUser.objects.filter(st_code=recipient_code).first()
+    if recipient is None or recipient.st_code == sender.st_code:
+        return Response({'message': 'Хэрэглэгч олдсонгүй.'}, status=404)
+    if request.method == 'GET':
+        messages = PrivateMessage.objects.filter(
+            sender_code__in=[sender.st_code, recipient.st_code],
+            recipient_code__in=[sender.st_code, recipient.st_code],
+        )
+        return Response([{
+            'id': item.pk, 'body': item.body,
+            'sender_code': item.sender_code,
+            'created_at': item.created_at.isoformat(),
+        } for item in messages])
+    csrf_error = csrf_rejection(request)
+    if csrf_error:
+        return csrf_error
+    body = request.data.get('body')
+    if not isinstance(body, str) or not body.strip() or len(body.strip()) > 2000:
+        return Response({'message': 'Зурвас 1–2000 тэмдэгт байна.'}, status=400)
+    item = PrivateMessage.objects.create(
+        sender_code=sender.st_code,
+        recipient_code=recipient.st_code,
+        body=body.strip(),
+    )
+    return Response({
+        'id': item.pk, 'body': item.body,
+        'sender_code': item.sender_code,
+        'created_at': item.created_at.isoformat(),
+    }, status=201)
 
 
 def _visible_to(post, viewer, role=None):

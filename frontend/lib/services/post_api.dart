@@ -31,6 +31,26 @@ class PostApi {
 
   Uri get _uri => Uri.parse('$_baseUrl/api/v1/posts/');
 
+  Future<List<Map<String, dynamic>>> listMessages(String recipientCode) async {
+    final response = await _send(() => _client.get(
+      Uri.parse('$_baseUrl/api/v1/posts/messages/${Uri.encodeComponent(recipientCode)}/'),
+      headers: const {'Accept': 'application/json'},
+    ));
+    if (response.statusCode != 200) throw PostApiException(_errorMessage(response, 'Зурвас татаж чадсангүй'));
+    return (jsonDecode(response.body) as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<Map<String, dynamic>> sendMessage(String recipientCode, String body) async {
+    await _ensureCsrf();
+    final response = await _send(() => _client.post(
+      Uri.parse('$_baseUrl/api/v1/posts/messages/${Uri.encodeComponent(recipientCode)}/'),
+      headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': _csrfToken!},
+      body: jsonEncode({'body': body}),
+    ));
+    if (response.statusCode != 201) throw PostApiException(_errorMessage(response, 'Зурвас илгээж чадсангүй'));
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
   Future<List<Post>> listPosts() async {
     final response = await _send(
       () => _client.get(_uri, headers: const {'Accept': 'application/json'}),
@@ -264,6 +284,8 @@ class PostApi {
           .whereType<int>()
           .toList(),
       createdAt: DateTime.tryParse(json['created_at'] as String? ?? ''),
+      updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? ''),
+      authorCode: json['author_code'] as String?,
       time: 'Шинэ',
     );
   }

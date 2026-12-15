@@ -202,6 +202,9 @@ class CommunityScreenState extends State<CommunityScreen> {
     builder: (context) => StatefulBuilder(
       builder: (context, refresh) => _PostDetails(
         post: post,
+        onMessage: post.authorCode == null || post.authorCode!.startsWith('admin:') || post.isMine
+            ? null
+            : () => _openMessages(post),
         onLike: () async {
           await toggleLike(post);
           refresh(() {});
@@ -214,6 +217,18 @@ class CommunityScreenState extends State<CommunityScreen> {
       ),
     ),
   );
+
+  Future<void> _openMessages(Post post) async {
+    final recipient = post.authorCode;
+    final api = widget.postApi;
+    if (recipient == null || api == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _PrivateChatSheet(api: api, recipient: recipient, name: post.author),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -683,6 +698,7 @@ class _PostVisual extends StatelessWidget {
 class _PostCard extends StatelessWidget {
   const _PostCard({
     required this.post,
+    required this.onMessage,
     required this.highlighted,
     required this.onLike,
     required this.onLikers,
@@ -693,6 +709,7 @@ class _PostCard extends StatelessWidget {
     required this.onDelete,
   });
   final Post post;
+  final VoidCallback? onMessage;
   final bool highlighted;
   final VoidCallback onLike;
   final VoidCallback onLikers;
@@ -977,11 +994,17 @@ class _PostDetails extends StatelessWidget {
           Divider(color: Theme.of(context).dividerColor, height: 1),
           const SizedBox(height: 14),
           fact(Icons.person_outline_rounded, post.author),
-          fact(Icons.schedule_rounded, post.timeLabel),
+          fact(Icons.schedule_rounded, 'Нийтэлсэн: ${post.createdAt == null ? post.timeLabel : postTimestamp(post.createdAt!)}'),
+          if (post.updatedAt != null && post.createdAt != null && post.updatedAt!.isAfter(post.createdAt!.add(const Duration(seconds: 1))))
+            fact(Icons.edit_calendar_outlined, 'Зассан: ${postTimestamp(post.updatedAt!)}'),
           fact(
             Icons.group_outlined,
             'Харагдах хүрээ: ${audienceLabel(post.audienceCourses)}',
           ),
+          if (onMessage != null) ...[
+            const SizedBox(height: 8),
+            SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: onMessage, icon: const Icon(Icons.mail_outline), label: const Text('Хувийн зурвас бичих'))),
+          ],
           _PostActions(
             post: post,
             onLike: onLike,
@@ -992,6 +1015,67 @@ class _PostDetails extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PrivateChatSheet extends StatefulWidget {
+  const _PrivateChatSheet({required this.api, required this.recipient, required this.name});
+  final PostApi api;
+  final String recipient;
+  final String name;
+
+  @override
+  State<_PrivateChatSheet> createState() => _PrivateChatSheetState();
+}
+
+class _PrivateChatSheetState extends State<_PrivateChatSheet> {
+  final _text = TextEditingController();
+  final _scroll = ScrollController();
+  late Future<List<Map<String, dynamic>>> _messages = widget.api.listMessages(widget.recipient);
+  bool _sending = false;
+
+  @override
+  void dispose() { _text.dispose(); _scroll.dispose(); super.dispose(); }
+
+  Future<void> _send() async {
+    final body = _text.text.trim();
+    if (body.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await widget.api.sendMessage(widget.recipient, body);
+      _text.clear();
+      setState(() => _messages = widget.api.listMessages(widget.recipient));
+    } on PostApiException catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    } finally { if (mounted) setState(() => _sending = false); }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(18, 16, 18, MediaQuery.viewInsetsOf(context).bottom + 18),
+    child: SizedBox(height: MediaQuery.sizeOf(context).height * .65, child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionTitle('Зурвас • ${widget.name}'),
+        const SizedBox(height: 12),
+        Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
+          future: _messages,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+            if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
+            final messages = snapshot.data ?? [];
+            if (messages.isEmpty) return const Center(child: Text('Эхний зурвасаа бичээрэй.'));
+            return ListView.builder(controller: _scroll, itemCount: messages.length, itemBuilder: (context, index) => Align(
+              alignment: Alignment.centerLeft,
+              child: Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(messages[index]['body'] as String? ?? ''))),
+            ));
+          },
+        )),
+        Row(children: [Expanded(child: TextField(controller: _text, minLines: 1, maxLines: 4, maxLength: 2000, decoration: const InputDecoration(hintText: 'Зурвас бичих'))),
+          IconButton(onPressed: _sending ? null : _send, icon: _sending ? const CircularProgressIndicator() : const Icon(Icons.send_rounded)),
+        ]),
+      ],
+    )),
+  );
 }
 
 /// Lists who reacted to a post.

@@ -31,6 +31,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   bool get _canManageSchedule =>
       widget.role == 'teacher' || widget.role == 'admin';
+  bool get _canAddTodo => widget.role == 'student';
+  bool _canManageEvent(CalendarEvent event) => _canManageSchedule || event.canManage;
 
   late final DateTime _today;
   late DateTime _selectedDate;
@@ -179,7 +181,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _editEvent([CalendarEvent? event]) async {
-    if (!_canManageSchedule) return;
+    if (event == null ? (!_canManageSchedule && !_canAddTodo) : !_canManageEvent(event)) return;
     if (_eventsLoading || _eventsLoadFailed || _eventsSaving) return;
     if (event == null && _selectedDate.isBefore(_today)) {
       ScaffoldMessenger.of(context)
@@ -196,6 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
       date: _selectedDate,
       today: _today,
       event: event,
+      todoOnly: !_canManageSchedule,
       onSave: (draft) => _saveEvents([
         ..._events.where((item) => item.id != draft.id),
         draft,
@@ -209,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _deleteEvent(CalendarEvent event) async {
-    if (!_canManageSchedule) return;
+    if (!_canManageEvent(event)) return;
     if (_eventsSaving) return;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -790,7 +793,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Row(
           children: [
             const Expanded(child: SectionTitle('Чухал өдрүүд')),
-            if (_canManageSchedule)
+            if (_canManageSchedule || _canAddTodo)
               TextButton.icon(
                 key: const ValueKey('add-calendar-event'),
                 onPressed: _eventsLoading || _eventsLoadFailed || _eventsSaving
@@ -886,7 +889,7 @@ class _HomeScreenState extends State<HomeScreen> {
           CalendarEventCard(
             event: event,
             showDate: filter != null,
-            canManage: _canManageSchedule,
+            canManage: _canManageEvent(event),
             onEdit: () => _editEvent(event),
             onDelete: () => _deleteEvent(event),
           ),

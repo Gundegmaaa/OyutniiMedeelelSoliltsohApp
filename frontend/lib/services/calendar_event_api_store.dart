@@ -61,6 +61,7 @@ class CalendarEventApiStore implements CalendarEventStore {
         }
         final created = jsonDecode(response.body) as Map<String, dynamic>;
         event.id = created['id'].toString();
+        event.canManage = created['can_manage'] as bool? ?? true;
       } else if (jsonEncode(previous.toJson()) != jsonEncode(event.toJson())) {
         final response = await _request(
           'PATCH',
@@ -71,6 +72,7 @@ class CalendarEventApiStore implements CalendarEventStore {
           throw StateError(_message(response, 'Хуваарь шинэчилж чадсангүй.'));
         }
       }
+      if (previous != null) event.canManage = previous.canManage;
       next[event.id] = event;
     }
     _saved = next;

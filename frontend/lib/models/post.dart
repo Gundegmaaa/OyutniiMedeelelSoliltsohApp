@@ -55,6 +55,14 @@ String relativeTime(DateTime time, {DateTime? now}) {
       '${local.day.toString().padLeft(2, '0')}';
 }
 
+String postTimestamp(DateTime time) {
+  final local = time.toLocal();
+  return '${local.year}.${local.month.toString().padLeft(2, '0')}.'
+      '${local.day.toString().padLeft(2, '0')} '
+      '${local.hour.toString().padLeft(2, '0')}:'
+      '${local.minute.toString().padLeft(2, '0')}';
+}
+
 /// "Бүх курс" or "1, 3-р курс".
 String audienceLabel(List<int> courses) =>
     courses.isEmpty ? 'Бүх курс' : '${courses.join(', ')}-р курс';
@@ -76,6 +84,8 @@ class Post {
     this.liked = false,
     this.isMine = false,
     this.createdAt,
+    this.updatedAt,
+    this.authorCode,
     List<int>? audienceCourses,
     List<String>? likers,
     List<String>? comments,
@@ -98,6 +108,8 @@ class Post {
   final String? imageUrl;
   final String time;
   final DateTime? createdAt;
+  final DateTime? updatedAt;
+  final String? authorCode;
   final bool isMine;
 
   /// Courses that may see the post; empty means everyone.

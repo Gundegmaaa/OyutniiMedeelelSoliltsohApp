@@ -11,6 +11,7 @@ Color calendarEventColor(CalendarEventType type, {bool dark = false}) {
       dark ? const Color(0xFFFFBA80) : const Color(0xFFA95310),
     CalendarEventType.seminar => dark ? AppColors.lavender : AppColors.purple,
     CalendarEventType.other => dark ? AppColors.mint : const Color(0xFF127D6B),
+    CalendarEventType.task => dark ? const Color(0xFF9FC5FF) : const Color(0xFF315FA8),
   };
 }
 
@@ -20,6 +21,7 @@ IconData calendarEventIcon(CalendarEventType type) {
     CalendarEventType.assignment => Icons.assignment_rounded,
     CalendarEventType.seminar => Icons.groups_rounded,
     CalendarEventType.other => Icons.push_pin_rounded,
+    CalendarEventType.task => Icons.checklist_rounded,
   };
 }
 
@@ -42,6 +44,7 @@ Future<CalendarEvent?> showCalendarEventEditor(
   CalendarEvent? event,
   Future<bool> Function(CalendarEvent)? onSave,
   DateTime? today,
+  bool todoOnly = false,
 }) {
   return showModalBottomSheet<CalendarEvent>(
     context: context,
@@ -53,6 +56,7 @@ Future<CalendarEvent?> showCalendarEventEditor(
       event: event,
       onSave: onSave,
       today: _dayOnly(today ?? DateTime.now()),
+      todoOnly: todoOnly,
     ),
   );
 }
@@ -63,12 +67,14 @@ class _CalendarEventEditor extends StatefulWidget {
     required this.today,
     this.event,
     this.onSave,
+    this.todoOnly = false,
   });
 
   final DateTime date;
   final DateTime today;
   final CalendarEvent? event;
   final Future<bool> Function(CalendarEvent)? onSave;
+  final bool todoOnly;
 
   @override
   State<_CalendarEventEditor> createState() => _CalendarEventEditorState();
@@ -94,7 +100,7 @@ class _CalendarEventEditorState extends State<_CalendarEventEditor> {
     _title = TextEditingController(text: event?.title ?? '');
     _notes = TextEditingController(text: event?.notes ?? '');
     _date = event?.date ?? widget.date;
-    _type = event?.type ?? CalendarEventType.exam;
+    _type = event?.type ?? (widget.todoOnly ? CalendarEventType.task : CalendarEventType.exam);
     _minutes = event?.minutes;
   }
 
@@ -274,7 +280,7 @@ class _CalendarEventEditorState extends State<_CalendarEventEditor> {
                     spacing: 8,
                     runSpacing: 4,
                     children: [
-                      for (final type in CalendarEventType.values)
+                      for (final type in CalendarEventType.values.where((type) => !widget.todoOnly || type == CalendarEventType.task))
                         ChoiceChip(
                           avatar: Icon(
                             calendarEventIcon(type),

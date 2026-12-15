@@ -24,6 +24,7 @@ class PostSerializer(serializers.ModelSerializer):
             'price',
             'audience_courses',
             'created_at',
+            'updated_at',
         ]
 
     def validate_audience_courses(self, value):
