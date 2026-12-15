@@ -253,6 +253,15 @@ class CommunityScreenState extends State<CommunityScreen> {
     builder: (context) => StatefulBuilder(
       builder: (context, refresh) => _PostDetails(
         post: post,
+        canManage: (_staff || post.isMine) && post.id != null,
+        onEdit: () {
+          Navigator.of(context).pop();
+          editPost(post);
+        },
+        onDelete: () {
+          Navigator.of(context).pop();
+          deletePost(post);
+        },
         onMessage: post.authorCode == null || post.authorCode!.startsWith('admin:') || post.isMine
             ? null
             : () => _openChat(post.authorCode!, post.author),
@@ -943,7 +952,7 @@ class _PostCard extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            post.timeLabel,
+            post.createdAt == null ? post.timeLabel : postTimestamp(post.createdAt!),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 11, color: muted),
@@ -1058,12 +1067,18 @@ class _PostActions extends StatelessWidget {
 class _PostDetails extends StatelessWidget {
   const _PostDetails({
     required this.post,
+    required this.canManage,
+    required this.onEdit,
+    required this.onDelete,
     required this.onMessage,
     required this.onLike,
     required this.onLikers,
     required this.onComments,
   });
   final Post post;
+  final bool canManage;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
   final VoidCallback? onMessage;
   final VoidCallback onLike;
   final VoidCallback onLikers;
@@ -1132,6 +1147,28 @@ class _PostDetails extends StatelessWidget {
             Icons.group_outlined,
             'Харагдах хүрээ: ${audienceLabel(post.audienceCourses)}',
           ),
+          if (canManage) ...[
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: onEdit,
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Зар засах'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: onDelete,
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Зар устгах'),
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (onMessage != null) ...[
             const SizedBox(height: 8),
             SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: onMessage, icon: const Icon(Icons.mail_outline), label: const Text('Хувийн зурвас бичих'))),
