@@ -203,9 +203,15 @@ def _lesson_values(data, partial=False):
 def lesson_schedules(request):
     if request.method == 'GET':
         viewer = _session_user(request)
+        role = _session_role(request)
         lessons = LessonSchedule.objects.all()
-        if viewer is not None:
-            lessons = lessons.filter(course=viewer.course_id)
+        if role not in {'teacher', 'admin'}:
+            if viewer is None:
+                return Response({'message': 'Нэвтрэх шаардлагатай.'}, status=401)
+            if viewer.course_id is None:
+                lessons = lessons.none()
+            else:
+                lessons = lessons.filter(course=viewer.course_id)
         return Response([_lesson_payload(lesson) for lesson in lessons])
     csrf_error = csrf_rejection(request)
     if csrf_error:

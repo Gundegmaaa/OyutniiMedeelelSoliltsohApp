@@ -1383,6 +1383,13 @@ class _HomeScreenState extends State<HomeScreen> {
                             text: ' • ${lesson.subject}',
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
+                          if (_canManageSchedule)
+                            TextSpan(
+                              text: ' • ${lesson.course}-р курс',
+                              style: TextStyle(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
                           if (lesson.room.isNotEmpty)
                             TextSpan(
                               text: ' • ${lesson.room} тоот',
