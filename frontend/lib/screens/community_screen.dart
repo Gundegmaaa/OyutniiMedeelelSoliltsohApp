@@ -296,6 +296,7 @@ class CommunityScreenState extends State<CommunityScreen> {
       showDragHandle: true,
       builder: (_) => _ConversationListSheet(
         api: api,
+        currentUserCode: widget.userCode,
         onSelect: (code, name) => _openChat(code, name),
         onNewChat: _openStudentDirectory,
       ),
@@ -1283,8 +1284,9 @@ class _ChatAvatar extends StatelessWidget {
 }
 
 class _ConversationListSheet extends StatefulWidget {
-  const _ConversationListSheet({required this.api, required this.onSelect, required this.onNewChat});
+  const _ConversationListSheet({required this.api, this.currentUserCode, required this.onSelect, required this.onNewChat});
   final PostApi api;
+  final String? currentUserCode;
   final void Function(String code, String name) onSelect;
   final VoidCallback onNewChat;
 
@@ -1330,7 +1332,7 @@ class _ConversationListSheetState extends State<_ConversationListSheet> {
                   final code = conversation['student_code'] as String;
                   final name = conversation['name'] as String? ?? code;
                   final unread = conversation['unread_count'] as int? ?? 0;
-                  final mine = conversation['last_sender_code'] == widget.api.currentUserCode;
+                  final mine = conversation['last_sender_code'] == widget.currentUserCode;
                   final preview = '${mine ? 'Та: ' : ''}${conversation['last_message'] ?? ''}';
                   return ListTile(
                     leading: _ChatAvatar(name: name, imageUrl: conversation['avatar_url'] as String?),
