@@ -340,6 +340,9 @@ class CommunityScreenState extends State<CommunityScreen> {
                               child: i < visible.length
                                   ? _PostCard(
                                       post: visible[i],
+                                      onMessage: visible[i].authorCode == null || visible[i].authorCode!.startsWith('admin:') || visible[i].isMine
+                                          ? null
+                                          : () => _openChat(visible[i].authorCode!, visible[i].author),
                                       highlighted: visible[i].highlightedFor(widget.userCourse),
                                       onLike: () => toggleLike(visible[i]),
                                       onLikers: () => showLikers(visible[i]),
@@ -728,6 +731,7 @@ class _PostVisual extends StatelessWidget {
 class _PostCard extends StatelessWidget {
   const _PostCard({
     required this.post,
+    this.onMessage,
     required this.highlighted,
     required this.onLike,
     required this.onLikers,
@@ -738,6 +742,7 @@ class _PostCard extends StatelessWidget {
     required this.onDelete,
   });
   final Post post;
+  final VoidCallback? onMessage;
   final bool highlighted;
   final VoidCallback onLike;
   final VoidCallback onLikers;
@@ -773,6 +778,14 @@ class _PostCard extends StatelessWidget {
                   child: Icon(Icons.group_rounded, size: 16, color: muted),
                 ),
               ],
+              if (onMessage != null)
+                IconButton(
+                  key: ValueKey('post-message-${post.id}'),
+                  tooltip: 'Зарын эзэнд PM бичих',
+                  onPressed: onMessage,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.mail_outline_rounded, size: 20),
+                ),
             ],
           ),
           const SizedBox(height: 10),
