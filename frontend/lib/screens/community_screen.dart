@@ -698,7 +698,6 @@ class _PostVisual extends StatelessWidget {
 class _PostCard extends StatelessWidget {
   const _PostCard({
     required this.post,
-    required this.onMessage,
     required this.highlighted,
     required this.onLike,
     required this.onLikers,
@@ -709,7 +708,6 @@ class _PostCard extends StatelessWidget {
     required this.onDelete,
   });
   final Post post;
-  final VoidCallback? onMessage;
   final bool highlighted;
   final VoidCallback onLike;
   final VoidCallback onLikers;
@@ -929,11 +927,13 @@ class _PostActions extends StatelessWidget {
 class _PostDetails extends StatelessWidget {
   const _PostDetails({
     required this.post,
+    required this.onMessage,
     required this.onLike,
     required this.onLikers,
     required this.onComments,
   });
   final Post post;
+  final VoidCallback? onMessage;
   final VoidCallback onLike;
   final VoidCallback onLikers;
   final VoidCallback onComments;
