@@ -307,6 +307,23 @@ def private_messages(request, recipient_code):
     }, status=201)
 
 
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def student_directory(request):
+    viewer = _session_user(request)
+    if viewer is None:
+        return Response({'message': 'Нэвтрэх шаардлагатай.'}, status=401)
+    students = TblUser.objects.exclude(st_code=viewer.st_code).order_by(
+        'user_lastname', 'user_firstname'
+    )
+    return Response([{
+        'student_code': student.st_code,
+        'name': f'{student.user_lastname} {student.user_firstname}'.strip(),
+        'course': student.course_id,
+    } for student in students if role_for_student(student.st_code) == 'student'])
+
+
 def _visible_to(post, viewer, role=None):
     if role in {'teacher', 'admin'}:
         return True

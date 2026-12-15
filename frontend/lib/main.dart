@@ -493,6 +493,7 @@ class _StudentHubState extends State<StudentHub> {
                     ? widget.user.displayName
                     : widget.user.firstName,
                 userCourse: widget.user.course,
+                userCode: widget.user.studentCode,
                 role: widget.user.role,
               ),
               LearningScreen(

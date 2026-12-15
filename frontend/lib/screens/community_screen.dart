@@ -16,6 +16,7 @@ class CommunityScreen extends StatefulWidget {
     this.postApi,
     this.userName = 'Гүндэгмаа',
     this.userCourse = 2,
+    this.userCode,
     this.role = 'student',
   });
 
@@ -26,6 +27,7 @@ class CommunityScreen extends StatefulWidget {
   /// The signed-in student, used as the author of new posts and comments.
   final String userName;
   final int? userCourse;
+  final String? userCode;
   final String role;
 
   @override
@@ -204,7 +206,7 @@ class CommunityScreenState extends State<CommunityScreen> {
         post: post,
         onMessage: post.authorCode == null || post.authorCode!.startsWith('admin:') || post.isMine
             ? null
-            : () => _openMessages(post),
+            : () => _openChat(post.authorCode!, post.author),
         onLike: () async {
           await toggleLike(post);
           refresh(() {});
@@ -218,15 +220,34 @@ class CommunityScreenState extends State<CommunityScreen> {
     ),
   );
 
-  Future<void> _openMessages(Post post) async {
-    final recipient = post.authorCode;
+  Future<void> _openChat(String recipient, String name) async {
     final api = widget.postApi;
-    if (recipient == null || api == null) return;
+    if (api == null) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _PrivateChatSheet(api: api, recipient: recipient, name: post.author),
+      builder: (_) => _PrivateChatSheet(
+        api: api,
+        recipient: recipient,
+        name: name,
+        currentUserCode: widget.userCode,
+      ),
+    );
+  }
+
+  Future<void> _openInbox() async {
+    final api = widget.postApi;
+    if (api == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _StudentDirectorySheet(
+        api: api,
+        onSelect: (code, name) => _openChat(code, name),
+      ),
     );
   }
 
@@ -245,6 +266,15 @@ class CommunityScreenState extends State<CommunityScreen> {
         const Text(
           'Оюутнуудын орчин',
           style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton.tonalIcon(
+            key: const ValueKey('open-student-chat'),
+            onPressed: _openInbox,
+            icon: const Icon(Icons.forum_outlined),
+            label: const Text('Оюутнуудтай чатлах'),
+          ),
         ),
         const SizedBox(height: 6),
         Text(
@@ -1018,10 +1048,11 @@ class _PostDetails extends StatelessWidget {
 }
 
 class _PrivateChatSheet extends StatefulWidget {
-  const _PrivateChatSheet({required this.api, required this.recipient, required this.name});
+  const _PrivateChatSheet({required this.api, required this.recipient, required this.name, this.currentUserCode});
   final PostApi api;
   final String recipient;
   final String name;
+  final String? currentUserCode;
 
   @override
   State<_PrivateChatSheet> createState() => _PrivateChatSheetState();
@@ -1064,10 +1095,17 @@ class _PrivateChatSheetState extends State<_PrivateChatSheet> {
             if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
             final messages = snapshot.data ?? [];
             if (messages.isEmpty) return const Center(child: Text('Эхний зурвасаа бичээрэй.'));
-            return ListView.builder(controller: _scroll, itemCount: messages.length, itemBuilder: (context, index) => Align(
-              alignment: Alignment.centerLeft,
-              child: Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(messages[index]['body'] as String? ?? ''))),
-            ));
+            return ListView.builder(controller: _scroll, itemCount: messages.length, itemBuilder: (context, index) {
+              final message = messages[index];
+              final mine = message['sender_code'] == widget.currentUserCode;
+              return Align(
+                alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                child: Card(
+                  color: mine ? Theme.of(context).colorScheme.primaryContainer : null,
+                  child: Padding(padding: const EdgeInsets.all(12), child: Text(message['body'] as String? ?? '')),
+                ),
+              );
+            });
           },
         )),
         Row(children: [Expanded(child: TextField(controller: _text, minLines: 1, maxLines: 4, maxLength: 2000, decoration: const InputDecoration(hintText: 'Зурвас бичих'))),
@@ -1075,6 +1113,71 @@ class _PrivateChatSheetState extends State<_PrivateChatSheet> {
         ]),
       ],
     )),
+  );
+}
+
+class _StudentDirectorySheet extends StatefulWidget {
+  const _StudentDirectorySheet({required this.api, required this.onSelect});
+  final PostApi api;
+  final void Function(String code, String name) onSelect;
+
+  @override
+  State<_StudentDirectorySheet> createState() => _StudentDirectorySheetState();
+}
+
+class _StudentDirectorySheetState extends State<_StudentDirectorySheet> {
+  late Future<List<Map<String, dynamic>>> _students = widget.api.listStudents();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: MediaQuery.sizeOf(context).height * .72,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionTitle('Оюутнууд'),
+          const SizedBox(height: 12),
+          Expanded(
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: _students,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(child: Text('${snapshot.error}'));
+                }
+                final students = snapshot.data ?? const [];
+                if (students.isEmpty) {
+                  return const Center(child: Text('Одоогоор бусад оюутан алга.'));
+                }
+                return ListView.separated(
+                  itemCount: students.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final student = students[index];
+                    final code = student['student_code'] as String;
+                    final name = student['name'] as String? ?? code;
+                    final course = student['course'];
+                    return ListTile(
+                      leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                      title: Text(name),
+                      subtitle: Text(course == null ? 'Оюутан' : '$course-р курсийн оюутан'),
+                      trailing: const Icon(Icons.chat_bubble_outline),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        widget.onSelect(code, name);
+                      },
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 }
 

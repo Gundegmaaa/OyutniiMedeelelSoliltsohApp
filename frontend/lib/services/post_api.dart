@@ -40,6 +40,15 @@ class PostApi {
     return (jsonDecode(response.body) as List).cast<Map<String, dynamic>>();
   }
 
+  Future<List<Map<String, dynamic>>> listStudents() async {
+    final response = await _send(() => _client.get(
+      Uri.parse('$_baseUrl/api/v1/posts/students/'),
+      headers: const {'Accept': 'application/json'},
+    ));
+    if (response.statusCode != 200) throw PostApiException(_errorMessage(response, 'Оюутнуудыг татаж чадсангүй'));
+    return (jsonDecode(response.body) as List).cast<Map<String, dynamic>>();
+  }
+
   Future<Map<String, dynamic>> sendMessage(String recipientCode, String body) async {
     await _ensureCsrf();
     final response = await _send(() => _client.post(

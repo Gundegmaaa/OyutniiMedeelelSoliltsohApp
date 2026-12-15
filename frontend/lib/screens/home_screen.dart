@@ -474,6 +474,10 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 10),
         _calendar(dark),
+        if (_canAddTodo) ...[
+          const SizedBox(height: 22),
+          _todoListSection(),
+        ],
         const SizedBox(height: 24),
         _importantDates(dark),
         const SizedBox(height: 26),
@@ -556,6 +560,47 @@ class _HomeScreenState extends State<HomeScreen> {
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 11, color: AppColors.muted),
         ),
+      ],
+    );
+  }
+
+  Widget _todoListSection() {
+    final todos = _events.where((event) => event.type == CalendarEventType.task).toList()
+      ..sort(_compareEvents);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: SectionTitle('Миний to-do жагсаалт')),
+            FilledButton.tonalIcon(
+              key: const ValueKey('add-calendar-todo'),
+              onPressed: _eventsLoading || _eventsLoadFailed || _eventsSaving
+                  ? null
+                  : () => _editEvent(),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('To-do нэмэх'),
+            ),
+          ],
+        ),
+        if (_eventsLoading)
+          const LinearProgressIndicator()
+        else if (todos.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text('Хийх зүйлээ нэмээд календарьтаа төлөвлөөрэй.'),
+          )
+        else
+          for (final todo in todos) ...[
+            CalendarEventCard(
+              event: todo,
+              showDate: true,
+              canManage: true,
+              onEdit: () => _editEvent(todo),
+              onDelete: () => _deleteEvent(todo),
+            ),
+            const SizedBox(height: 8),
+          ],
       ],
     );
   }
