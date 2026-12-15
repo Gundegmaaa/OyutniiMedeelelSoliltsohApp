@@ -1,6 +1,7 @@
 from django.db import IntegrityError
 from django.db.models import Count, Q
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from datetime import date, time
 from rest_framework.decorators import (
     authentication_classes,
@@ -254,6 +255,15 @@ def _person(user):
     }
 
 
+def _chat_person(user, fallback_code):
+    if user is None:
+        return {'name': fallback_code, 'avatar_url': None}
+    return {
+        'name': f'{user.user_lastname or ""} {user.user_firstname or ""}'.strip() or fallback_code,
+        'avatar_url': user.pro_index or None,
+    }
+
+
 def _post_payload(post, request, viewer, authors, liked_ids, like_count):
     data = PostSerializer(post, context={'request': request}).data
     data['audience_courses'] = post.audience_list
@@ -280,14 +290,26 @@ def private_messages(request, recipient_code):
     if recipient is None or recipient.st_code == sender.st_code:
         return Response({'message': 'Хэрэглэгч олдсонгүй.'}, status=404)
     if request.method == 'GET':
+        PrivateMessage.objects.filter(
+            sender_code=recipient.st_code,
+            recipient_code=sender.st_code,
+            read_at__isnull=True,
+        ).update(read_at=timezone.now())
         messages = PrivateMessage.objects.filter(
-            sender_code__in=[sender.st_code, recipient.st_code],
-            recipient_code__in=[sender.st_code, recipient.st_code],
+            Q(sender_code=sender.st_code, recipient_code=recipient.st_code)
+            | Q(sender_code=recipient.st_code, recipient_code=sender.st_code)
         )
+        people = {
+            user.st_code: _chat_person(user, user.st_code)
+            for user in (sender, recipient)
+        }
         return Response([{
             'id': item.pk, 'body': item.body,
             'sender_code': item.sender_code,
+            'sender_name': people[item.sender_code]['name'],
+            'sender_avatar_url': people[item.sender_code]['avatar_url'],
             'created_at': item.created_at.isoformat(),
+            'read_at': item.read_at.isoformat() if item.read_at else None,
         } for item in messages])
     csrf_error = csrf_rejection(request)
     if csrf_error:
@@ -304,7 +326,56 @@ def private_messages(request, recipient_code):
         'id': item.pk, 'body': item.body,
         'sender_code': item.sender_code,
         'created_at': item.created_at.isoformat(),
+        'read_at': None,
     }, status=201)
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def message_conversations(request):
+    viewer = _session_user(request)
+    if viewer is None:
+        return Response({'message': 'Нэвтрэх шаардлагатай.'}, status=401)
+    messages = PrivateMessage.objects.filter(
+        Q(sender_code=viewer.st_code) | Q(recipient_code=viewer.st_code)
+    ).order_by('-created_at')
+    other_codes = set()
+    for message in messages:
+        other_codes.add(
+            message.recipient_code if message.sender_code == viewer.st_code
+            else message.sender_code
+        )
+    users = {
+        user.st_code: user
+        for user in TblUser.objects.filter(st_code__in=other_codes)
+    }
+    conversations = []
+    for code in other_codes:
+        latest = messages.filter(
+            Q(sender_code=viewer.st_code, recipient_code=code)
+            | Q(sender_code=code, recipient_code=viewer.st_code)
+        ).first()
+        if latest is None:
+            continue
+        person = users.get(code)
+        profile = _chat_person(person, code)
+        conversations.append({
+            'student_code': code,
+            'name': profile['name'],
+            'avatar_url': profile['avatar_url'],
+            'course': person.course_id if person else None,
+            'last_message': latest.body,
+            'last_sender_code': latest.sender_code,
+            'last_at': latest.created_at.isoformat(),
+            'unread_count': PrivateMessage.objects.filter(
+                sender_code=code,
+                recipient_code=viewer.st_code,
+                read_at__isnull=True,
+            ).count(),
+        })
+    conversations.sort(key=lambda item: item['last_at'], reverse=True)
+    return Response(conversations)
 
 
 @api_view(['GET'])

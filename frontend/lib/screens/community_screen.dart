@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -37,6 +38,9 @@ class CommunityScreen extends StatefulWidget {
 class CommunityScreenState extends State<CommunityScreen> {
   final posts = demoPosts();
   int filter = 0;
+  Timer? _inboxTimer;
+  int _unreadTotal = 0;
+  bool _inboxInitialized = false;
 
   String get _userLabel => widget.userCourse == null
       ? widget.userName
@@ -46,6 +50,51 @@ class CommunityScreenState extends State<CommunityScreen> {
   void initState() {
     super.initState();
     _loadPosts();
+    _refreshInbox(notify: false);
+    _inboxTimer = Timer.periodic(
+      const Duration(seconds: 20),
+      (_) => _refreshInbox(notify: true),
+    );
+  }
+
+  @override
+  void dispose() {
+    _inboxTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshInbox({required bool notify}) async {
+    final api = widget.postApi;
+    if (api == null || widget.role != 'student') return;
+    try {
+      final conversations = await api.listConversations();
+      if (!mounted) return;
+      final unread = conversations.fold<int>(
+        0,
+        (total, conversation) => total + (conversation['unread_count'] as int? ?? 0),
+      );
+      final arrived = _inboxInitialized && unread > _unreadTotal;
+      setState(() {
+        _unreadTotal = unread;
+        _inboxInitialized = true;
+      });
+      if (notify && arrived) {
+        final latestUnread = conversations.cast<Map<String, dynamic>?>().firstWhere(
+          (conversation) => (conversation?['unread_count'] as int? ?? 0) > 0,
+          orElse: () => null,
+        );
+        final sender = latestUnread?['name'] as String? ?? 'Шинэ зурвас';
+        final preview = latestUnread?['last_message'] as String? ?? 'Хувийн зурвас ирлээ';
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            content: Text('$sender: $preview', maxLines: 2, overflow: TextOverflow.ellipsis),
+            action: SnackBarAction(label: 'Харах', onPressed: _openInbox),
+          ));
+      }
+    } on PostApiException {
+      // Inbox polling is best-effort; the screen remains usable offline.
+    }
   }
 
   Future<void> _loadPosts() async {
@@ -234,9 +283,27 @@ class CommunityScreenState extends State<CommunityScreen> {
         currentUserCode: widget.userCode,
       ),
     );
+    await _refreshInbox(notify: false);
   }
 
   Future<void> _openInbox() async {
+    final api = widget.postApi;
+    if (api == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _ConversationListSheet(
+        api: api,
+        onSelect: (code, name) => _openChat(code, name),
+        onNewChat: _openStudentDirectory,
+      ),
+    );
+    await _refreshInbox(notify: false);
+  }
+
+  Future<void> _openStudentDirectory() async {
     final api = widget.postApi;
     if (api == null) return;
     await showModalBottomSheet<void>(
@@ -272,7 +339,27 @@ class CommunityScreenState extends State<CommunityScreen> {
           child: FilledButton.tonalIcon(
             key: const ValueKey('open-student-chat'),
             onPressed: _openInbox,
-            icon: const Icon(Icons.forum_outlined),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.forum_outlined),
+                if (_unreadTotal > 0)
+                  Positioned(
+                    right: -10,
+                    top: -9,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+                      alignment: Alignment.center,
+                      child: Text(
+                        _unreadTotal > 99 ? '99+' : '$_unreadTotal',
+                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             label: const Text('Оюутнуудтай чатлах'),
           ),
         ),
@@ -1075,10 +1162,19 @@ class _PrivateChatSheetState extends State<_PrivateChatSheet> {
   final _text = TextEditingController();
   final _scroll = ScrollController();
   late Future<List<Map<String, dynamic>>> _messages = widget.api.listMessages(widget.recipient);
+  Timer? _refreshTimer;
   bool _sending = false;
 
   @override
-  void dispose() { _text.dispose(); _scroll.dispose(); super.dispose(); }
+  void initState() {
+    super.initState();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (mounted) setState(() => _messages = widget.api.listMessages(widget.recipient));
+    });
+  }
+
+  @override
+  void dispose() { _refreshTimer?.cancel(); _text.dispose(); _scroll.dispose(); super.dispose(); }
 
   Future<void> _send() async {
     final body = _text.text.trim();
@@ -1111,11 +1207,42 @@ class _PrivateChatSheetState extends State<_PrivateChatSheet> {
             return ListView.builder(controller: _scroll, itemCount: messages.length, itemBuilder: (context, index) {
               final message = messages[index];
               final mine = message['sender_code'] == widget.currentUserCode;
-              return Align(
-                alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                child: Card(
-                  color: mine ? Theme.of(context).colorScheme.primaryContainer : null,
-                  child: Padding(padding: const EdgeInsets.all(12), child: Text(message['body'] as String? ?? '')),
+              final senderName = mine ? 'Та' : message['sender_name'] as String? ?? widget.name;
+              final senderAvatar = message['sender_avatar_url'] as String?;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  mainAxisAlignment: mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (!mine) ...[
+                      _ChatAvatar(name: senderName, imageUrl: senderAvatar, radius: 16),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Card(
+                        margin: EdgeInsets.zero,
+                        color: mine ? Theme.of(context).colorScheme.primaryContainer : null,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(senderName, style: Theme.of(context).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 3),
+                              Text(message['body'] as String? ?? ''),
+                              const SizedBox(height: 4),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: Text(_chatTime(message['created_at']), style: Theme.of(context).textTheme.labelSmall),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               );
             });
@@ -1126,6 +1253,109 @@ class _PrivateChatSheetState extends State<_PrivateChatSheet> {
         ]),
       ],
     )),
+  );
+}
+
+String _chatTime(Object? raw) {
+  final date = DateTime.tryParse(raw?.toString() ?? '')?.toLocal();
+  if (date == null) return '';
+  return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+}
+
+class _ChatAvatar extends StatelessWidget {
+  const _ChatAvatar({required this.name, this.imageUrl, this.radius = 20});
+
+  final String name;
+  final String? imageUrl;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final uri = Uri.tryParse(imageUrl ?? '');
+    final validImage = uri != null && (uri.scheme == 'https' || uri.scheme == 'http');
+    final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
+    return CircleAvatar(
+      radius: radius,
+      backgroundImage: validImage ? NetworkImage(uri.toString()) : null,
+      child: validImage ? null : Text(initial),
+    );
+  }
+}
+
+class _ConversationListSheet extends StatefulWidget {
+  const _ConversationListSheet({required this.api, required this.onSelect, required this.onNewChat});
+  final PostApi api;
+  final void Function(String code, String name) onSelect;
+  final VoidCallback onNewChat;
+
+  @override
+  State<_ConversationListSheet> createState() => _ConversationListSheetState();
+}
+
+class _ConversationListSheetState extends State<_ConversationListSheet> {
+  late Future<List<Map<String, dynamic>>> _conversations = widget.api.listConversations();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: MediaQuery.sizeOf(context).height * .75,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            const Expanded(child: SectionTitle('Чатууд')),
+            IconButton.filledTonal(
+              key: const ValueKey('new-private-chat'),
+              tooltip: 'Шинэ чат эхлүүлэх',
+              onPressed: () { Navigator.of(context).pop(); widget.onNewChat(); },
+              icon: const Icon(Icons.edit_square),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Expanded(child: FutureBuilder<List<Map<String, dynamic>>>(
+            future: _conversations,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+              if (snapshot.hasError) return Center(child: Text('${snapshot.error}'));
+              final conversations = snapshot.data ?? const [];
+              if (conversations.isEmpty) {
+                return const Center(child: Text('Чат алга. Шинэ чат эхлүүлэх товчийг дарна уу.'));
+              }
+              return ListView.separated(
+                itemCount: conversations.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  final conversation = conversations[index];
+                  final code = conversation['student_code'] as String;
+                  final name = conversation['name'] as String? ?? code;
+                  final unread = conversation['unread_count'] as int? ?? 0;
+                  final mine = conversation['last_sender_code'] == widget.api.currentUserCode;
+                  final preview = '${mine ? 'Та: ' : ''}${conversation['last_message'] ?? ''}';
+                  return ListTile(
+                    leading: _ChatAvatar(name: name, imageUrl: conversation['avatar_url'] as String?),
+                    title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(_chatTime(conversation['last_at']), style: Theme.of(context).textTheme.labelSmall),
+                        if (unread > 0) ...[
+                          const SizedBox(height: 5),
+                          CircleAvatar(radius: 10, backgroundColor: Theme.of(context).colorScheme.primary, child: Text('$unread', style: const TextStyle(fontSize: 10, color: Colors.white))),
+                        ],
+                      ],
+                    ),
+                    onTap: () { Navigator.of(context).pop(); widget.onSelect(code, name); },
+                  );
+                },
+              );
+            },
+          )),
+        ],
+      ),
+    ),
   );
 }
 

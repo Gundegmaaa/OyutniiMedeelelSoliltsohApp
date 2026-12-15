@@ -122,6 +122,7 @@ class PrivateMessage(models.Model):
     recipient_code = models.CharField(max_length=50, db_index=True)
     body = models.TextField(max_length=2000)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    read_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
     class Meta:
         ordering = ('created_at',)
